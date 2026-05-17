@@ -725,13 +725,17 @@ void publishVisualization(
         int modeIdx = -1;
         if (targetVandYaw[i].size() > 4)
             modeIdx = static_cast<int>(targetVandYaw[i][4]);
-        const char* modeStr = (modeIdx == 0) ? "CV" : (modeIdx == 1) ? "CTRV" : (modeIdx == 2) ? "RM" : (modeIdx == 3) ? "CA" : "";
-        // Only show motion model (CV/CTRV/RM/CA) for vehicles
+        const char* modeStr = (modeIdx == 0) ? "CV" :
+                              (modeIdx == 1) ? "CTRV" :
+                              (modeIdx == 2) ? "RM" :
+                              (modeIdx == 3) ? "CA" :
+                              (modeIdx == 4) ? "CTRA" : "";
+        // Only show motion model (CV/CTRV/RM/CA/CTRA) for vehicles
         if (trackManage[i] >= 5 && !isStaticVec[i]) {
             if (isVehicle && modeStr[0]) {
                 double accel = (targetVandYaw[i].size() > 3) ? targetVandYaw[i][3] : 0.0;
-                if (modeIdx == 3)
-                    snprintf(buf, sizeof(buf), "T%d v=%.1fm/s a=%.1f [CA]", tid, targetVandYaw[i][0], accel);
+                if (modeIdx == 3 || modeIdx == 4)
+                    snprintf(buf, sizeof(buf), "T%d v=%.1fm/s a=%.1f [%s]", tid, targetVandYaw[i][0], accel, modeStr);
                 else
                     snprintf(buf, sizeof(buf), "T%d v=%.1fm/s [%s]", tid, targetVandYaw[i][0], modeStr);
             } else {
@@ -791,7 +795,7 @@ void publishVisualization(
         for (size_t i = 0; i < targetPoints.size(); i++) {
             if (i >= trackManage.size() || trackManage[i] == 0) continue;
             if (std::isnan(targetPoints[i].x) || std::isnan(targetPoints[i].y)) continue;
-            if (i >= targetVandYaw.size() || targetVandYaw[i].size() <= 8) continue;
+            if (i >= targetVandYaw.size() || targetVandYaw[i].size() <= 10) continue;
 
             int modeIdx = static_cast<int>(targetVandYaw[i][4]);
             if (modeIdx == 2) continue;  // skip RM
@@ -819,11 +823,13 @@ void publishVisualization(
             const int tid = (i < trackIds.size()) ? trackIds[i] : static_cast<int>(i);
             const char* modeStr = (modeIdx == 0) ? "CV" :
                                   (modeIdx == 1) ? "CTRV" :
-                                  (modeIdx == 2) ? "RM" : "CA";
-            ROS_INFO("[ModeProb] track=%d CV=%.3f CTRV=%.3f RM=%.3f CA=%.3f selected=%s",
+                                  (modeIdx == 2) ? "RM" :
+                                  (modeIdx == 3) ? "CA" :
+                                  (modeIdx == 4) ? "CTRA" : "UNK";
+            ROS_INFO("[ModeProb] track=%d CV=%.3f CTRV=%.3f RM=%.3f CA=%.3f CTRA=%.3f selected=%s",
                      tid,
                      targetVandYaw[i][6], targetVandYaw[i][7],
-                     targetVandYaw[i][8], targetVandYaw[i][9],
+                     targetVandYaw[i][8], targetVandYaw[i][9], targetVandYaw[i][10],
                      modeStr);
         }
     }
@@ -841,7 +847,7 @@ void publishVisualization(
         m.action = visualization_msgs::Marker::ADD;
         m.type = visualization_msgs::Marker::LINE_LIST;
         m.pose.orientation.w = 1.0;
-        m.scale.x = 0.12;
+        m.scale.x = 0.22;
         m.color.r = r; m.color.g = g; m.color.b = b; m.color.a = 0.95f;
         m.lifetime = ros::Duration(1.0);
         return m;
@@ -852,7 +858,7 @@ void publishVisualization(
 
     for (const auto& traj : pred_trajs) {
         if (traj.points.size() < 2) continue;
-        visualization_msgs::Marker& m = (traj.mode_idx == 1) ? pred_ctrv : pred_cvca;
+        visualization_msgs::Marker& m = (traj.mode_idx == 1 || traj.mode_idx == 4) ? pred_ctrv : pred_cvca;
         for (size_t k = 0; k + 1 < traj.points.size(); k++) {
             geometry_msgs::Point p0, p1;
             p0.x = traj.points[k].x;     p0.y = traj.points[k].y;     p0.z = 0.18;

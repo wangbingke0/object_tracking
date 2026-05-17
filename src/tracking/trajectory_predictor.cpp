@@ -258,7 +258,7 @@ LaneChoiceResult chooseReferenceLane(
             res.nearest_valid_dist = proj.dist;
         }
 
-        if (mode_idx == 1) {  // CTRV: side preference first.
+        if (mode_idx == 1 || mode_idx == 4) {  // turning models: side preference first.
             if (proj.lateral_sign > 0.1 && proj.dist < left_dist) {
                 left_dist = proj.dist;
                 left_lane = &lane;
@@ -269,7 +269,7 @@ LaneChoiceResult chooseReferenceLane(
         }
     }
 
-    if (mode_idx == 1) {
+    if (mode_idx == 1 || mode_idx == 4) {
         // Preferred side, then opposite side (avoid reverse-direction lanes).
         if (want_left && left_lane != nullptr) { res.lane = left_lane; return res; }
         if (!want_left && right_lane != nullptr) { res.lane = right_lane; return res; }
@@ -531,6 +531,7 @@ PredTrajectory predictSingleTrack(const TrackKinematicState& track,
     double yaw_rate_track = clampValue(track.yaw_rate, -1.2, 1.2);
     const char* model_str = (track.mode_idx == 0) ? "CV" :
                             (track.mode_idx == 1) ? "CTRV" :
+                            (track.mode_idx == 4) ? "CTRA" :
                             (track.mode_idx == 3) ? "CA" :
                             (track.mode_idx == 2) ? "RM" : "UNK";
 
@@ -677,22 +678,60 @@ std::vector<PredTrajectory> buildVehiclePredictions(
     const PredictionConfig& cfg)
 {
     std::vector<PredTrajectory> preds;
-    if (lanes.empty()) return preds;
+    if (lanes.empty()) {
+        ROS_INFO("[PredSkip] reason=no_lanes_available");
+        return preds;
+    }
 
     for (const auto& track : tracks) {
-        if (!track.valid || track.track_manage <= 0 || track.is_static) continue;
-        if (!(track.mode_idx == 0 || track.mode_idx == 1 || track.mode_idx == 3)) continue;
+        const char* mode_str = (track.mode_idx == 0) ? "CV" :
+                               (track.mode_idx == 1) ? "CTRV" :
+                               (track.mode_idx == 2) ? "RM" :
+                               (track.mode_idx == 3) ? "CA" :
+                               (track.mode_idx == 4) ? "CTRA" : "UNK";
+        auto logSkip = [&](const char* reason) {
+            ROS_INFO_STREAM("[PredSkip] track=" << track.track_id
+                            << " model=" << mode_str
+                            << " reason=" << reason);
+        };
 
-        if (!inferVehicleTrackByNearestDetection(detections, track.x, track.y)) continue;
-        if (!road_polygons.empty() && !isOnRoad(road_polygons, track.x, track.y)) continue;
+        if (!track.valid) {
+            logSkip("invalid_track_state");
+            continue;
+        }
+        if (track.track_manage <= 0) {
+            logSkip("track_manage<=0");
+            continue;
+        }
+        if (track.is_static) {
+            logSkip("static_target");
+            continue;
+        }
+        if (!(track.mode_idx == 0 || track.mode_idx == 1 || track.mode_idx == 3 || track.mode_idx == 4)) {
+            logSkip("mode_not_supported_for_prediction");
+            continue;
+        }
+
+        if (!inferVehicleTrackByNearestDetection(detections, track.x, track.y)) {
+            logSkip("not_vehicle_or_assoc_failed");
+            continue;
+        }
         LaneChoiceResult init_choice = chooseReferenceLane(
             lanes, track.x, track.y, track.yaw, track.mode_idx, track.yaw_rate);
-        if (init_choice.lane == nullptr) continue;
-        if (init_choice.nearest_valid_dist > 4.0) continue;
+        if (init_choice.lane == nullptr) {
+            logSkip("no_valid_same_direction_lane");
+            continue;
+        }
+        if (init_choice.nearest_valid_dist > 4.0) {
+            logSkip("nearest_valid_lane_dist_gt_4m");
+            continue;
+        }
 
         PredTrajectory pred = predictSingleTrack(track, lanes, cfg);
         if (pred.points.size() >= 2) {
             preds.push_back(pred);
+        } else {
+            logSkip("prediction_points_lt_2");
         }
     }
 

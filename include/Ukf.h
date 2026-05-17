@@ -39,6 +39,9 @@ public:
     ///* CA state vector: [pos1 pos2 vel_abs yaw_angle yaw_rate accel] (6D)
     MatrixXd x_ca_;
 
+    ///* CTRA state vector: [pos1 pos2 vel_abs yaw_angle yaw_rate accel] (6D)
+    MatrixXd x_ctra_;
+
 //    ///* state covariance matrix
     MatrixXd P_merge_;
 
@@ -54,6 +57,9 @@ public:
     ///* CA covariance matrix (6x6)
     MatrixXd P_ca_;
 
+    ///* CTRA covariance matrix (6x6)
+    MatrixXd P_ctra_;
+
 //    ///* predicted sigma points matrix
 //    MatrixXd Xsig_pred_;
 
@@ -68,6 +74,9 @@ public:
 
     ///* CA predicted sigma points matrix (6 x 17)
     MatrixXd Xsig_pred_ca_;
+
+    ///* CTRA predicted sigma points matrix (6 x 17)
+    MatrixXd Xsig_pred_ctra_;
 
     ///* CA-specific dimensions
     int n_x_ca_;
@@ -94,6 +103,10 @@ public:
     ///* CA process noise
     double std_jerk_ca_;    // jerk noise (rate of change of acceleration)
     double std_ca_yawdd_;   // yaw acceleration noise for CA
+
+    ///* CTRA process noise
+    double std_jerk_ctra_;    // jerk noise for CTRA
+    double std_ctra_yawdd_;   // yaw acceleration noise for CTRA
 
     ///* Laser measurement noise standard deviation position1 in m 雷达观测噪声标准差x
     double std_laspx_;
@@ -138,21 +151,31 @@ public:
     double modeMatchProbCTRV2CV_;
     double modeMatchProbRM2CV_ ;
     double modeMatchProbCA2CV_;
+    double modeMatchProbCTRA2CV_;
 
     double modeMatchProbCV2CTRV_;
     double modeMatchProbCTRV2CTRV_ ;
     double modeMatchProbRM2CTRV_ ;
     double modeMatchProbCA2CTRV_;
+    double modeMatchProbCTRA2CTRV_;
 
     double modeMatchProbCV2RM_ ;
     double modeMatchProbCTRV2RM_ ;
     double modeMatchProbRM2RM_ ;
     double modeMatchProbCA2RM_;
+    double modeMatchProbCTRA2RM_;
 
     double modeMatchProbCV2CA_;
     double modeMatchProbCTRV2CA_;
     double modeMatchProbRM2CA_;
     double modeMatchProbCA2CA_;
+    double modeMatchProbCTRA2CA_;
+
+    double modeMatchProbCV2CTRA_;
+    double modeMatchProbCTRV2CTRA_;
+    double modeMatchProbRM2CTRA_;
+    double modeMatchProbCA2CTRA_;
+    double modeMatchProbCTRA2CTRA_;
 
     double modeMatchProbCV_;
 
@@ -161,11 +184,13 @@ public:
     double modeMatchProbRM_;
 
     double modeMatchProbCA_;
+    double modeMatchProbCTRA_;
 
     double modeProbCV_;
     double modeProbCTRV_;
     double modeProbRM_;
     double modeProbCA_;
+    double modeProbCTRA_;
 
     std::vector<double> ini_u_;
 
@@ -176,6 +201,7 @@ public:
     std::vector<double> p3_;
 
     std::vector<double> p4_;
+    std::vector<double> p5_;
 
     VectorXd zPredCVr_;
     VectorXd zPredCTRVr_;
@@ -185,11 +211,13 @@ public:
     VectorXd zPredCTRVl_;
     VectorXd zPredRMl_;
     VectorXd zPredCAl_;
+    VectorXd zPredCTRAl_;
 
     MatrixXd lS_cv_;
     MatrixXd lS_ctrv_;
     MatrixXd lS_rm_;
     MatrixXd lS_ca_;
+    MatrixXd lS_ctra_;
     MatrixXd rS_cv_;
     MatrixXd rS_ctrv_;
     MatrixXd rS_rm_;
@@ -198,6 +226,7 @@ public:
     MatrixXd K_ctrv_;
     MatrixXd K_rm_;
     MatrixXd K_ca_;
+    MatrixXd K_ctra_;
 
     // Output filestreams for radar and laser NIS
 //    std::ofstream NISvals_laser_cv_;
@@ -284,6 +313,8 @@ public:
 
     void Ca(double p_x, double p_y, double v, double yaw, double yawd, double a,
             double nu_j, double nu_yawdd, double delta_t, std::vector<double>&state);
+    void Ctra(double p_x, double p_y, double v, double yaw, double yawd, double a,
+              double nu_j, double nu_yawdd, double delta_t, std::vector<double>&state);
 
     /**
      * Prediction Predicts sigma points, the state, and the state covariance
@@ -293,6 +324,7 @@ public:
     void Prediction(double delta_t, int modelInd);
 
     void PredictionCA(double delta_t);
+    void PredictionCTRA(double delta_t);
 
     /**
      * Updates the state and the state covariance matrix using a laser measurement
@@ -301,6 +333,7 @@ public:
     void UpdateLidar(int modelInd);
 
     void UpdateLidarCA();
+    void UpdateLidarCTRA();
 
     /**
      * Updates the state and the state covariance matrix using a radar measurement

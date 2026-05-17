@@ -47,6 +47,7 @@ const double bbYawChangeThres_  = 0.2;
 // const double bbAreaChangeThres_ = 0.2;
 // 角速度(yaw_rate)超过此阈值时视为旋转，强制使用CTRV
 const double YAW_RATE_THRESH_ = 0.2;  // rad/s, ~11.5 deg/s
+const double ACCEL_THRESH_ = 0.8;     // m/s^2
 const double bbAreaChangeThres_ = 0.5;
 const double bbVelThres_        = 0.05;
 const double bbDeltaVel_        = 0.01;
@@ -87,6 +88,7 @@ void findMaxZandS(UKF target, VectorXd& maxDetZ, MatrixXd& maxDetS){
     double ctrv_det = target.lS_ctrv_.determinant();
     double rm_det   = target.lS_rm_.determinant();
     double ca_det   = target.lS_ca_.determinant();
+    double ctra_det = target.lS_ctra_.determinant();
 
     double maxDet = cv_det;
     maxDetZ = target.zPredCVl_;
@@ -106,6 +108,11 @@ void findMaxZandS(UKF target, VectorXd& maxDetZ, MatrixXd& maxDetS){
         maxDet = ca_det;
         maxDetZ = target.zPredCAl_;
         maxDetS = target.lS_ca_;
+    }
+    if(ctra_det > maxDet) {
+        maxDet = ctra_det;
+        maxDetZ = target.zPredCTRAl_;
+        maxDetS = target.lS_ctra_;
     }
 
 
@@ -174,89 +181,105 @@ void filterPDA(UKF& target, vector<VectorXd> measVec, vector<double>& lambdaVec)
     double eCTRVSum = 0;
     double eRMSum   = 0;
     double eCASum   = 0;
+    double eCTRASum = 0;
 
     vector<double> eCvVec;
     vector<double> eCtrvVec;
     vector<double> eRmVec;
     vector<double> eCaVec;
+    vector<double> eCtraVec;
 
     vector<VectorXd> diffCVVec;
     vector<VectorXd> diffCTRVVec;
     vector<VectorXd> diffRMVec;
     vector<VectorXd> diffCAVec;
+    vector<VectorXd> diffCTRAVec;
 
     for(int i = 0; i < numMeas; i++){
         VectorXd diffCV   = measVec[i] - target.zPredCVl_;
         VectorXd diffCTRV = measVec[i] - target.zPredCTRVl_;
         VectorXd diffRM   = measVec[i] - target.zPredRMl_;
         VectorXd diffCA   = measVec[i] - target.zPredCAl_;
+        VectorXd diffCTRA = measVec[i] - target.zPredCTRAl_;
 
         diffCVVec.push_back(diffCV);
         diffCTRVVec.push_back(diffCTRV);
         diffRMVec.push_back(diffRM);
         diffCAVec.push_back(diffCA);
+        diffCTRAVec.push_back(diffCTRA);
 
         double eCV   = exp(-0.5*diffCV.transpose()  *target.lS_cv_.inverse()  *diffCV);
         double eCTRV = exp(-0.5*diffCTRV.transpose()*target.lS_ctrv_.inverse()*diffCTRV);
         double eRM   = exp(-0.5*diffRM.transpose()  *target.lS_rm_.inverse()  *diffRM);
         double eCA   = exp(-0.5*diffCA.transpose()  *target.lS_ca_.inverse()  *diffCA);
+        double eCTRA = exp(-0.5*diffCTRA.transpose()*target.lS_ctra_.inverse()*diffCTRA);
 
         eCvVec.push_back(eCV);
         eCtrvVec.push_back(eCTRV);
         eRmVec.push_back(eRM);
         eCaVec.push_back(eCA);
+        eCtraVec.push_back(eCTRA);
 
         eCVSum   += eCV;
         eCTRVSum += eCTRV;
         eRMSum   += eRM;
         eCASum   += eCA;
+        eCTRASum += eCTRA;
     }
     double betaCVZero   = b/(b+eCVSum);
     double betaCTRVZero = b/(b+eCTRVSum);
     double betaRMZero   = b/(b+eRMSum);
     double betaCAZero   = b/(b+eCASum);
+    double betaCTRAZero = b/(b+eCTRASum);
 
     vector<double> betaCV;
     vector<double> betaCTRV;
     vector<double> betaRM;
     vector<double> betaCA;
+    vector<double> betaCTRA;
 
     for(int i = 0; i < numMeas; i++){
         betaCV.push_back(eCvVec[i]/(b+eCVSum));
         betaCTRV.push_back(eCtrvVec[i]/(b+eCTRVSum));
         betaRM.push_back(eRmVec[i]/(b+eRMSum));
         betaCA.push_back(eCaVec[i]/(b+eCASum));
+        betaCTRA.push_back(eCtraVec[i]/(b+eCTRASum));
     }
 
-    VectorXd sigmaXcv, sigmaXctrv, sigmaXrm, sigmaXca;
+    VectorXd sigmaXcv, sigmaXctrv, sigmaXrm, sigmaXca, sigmaXctra;
     sigmaXcv.setZero(2);
     sigmaXctrv.setZero(2);
     sigmaXrm.setZero(2);
     sigmaXca.setZero(2);
+    sigmaXctra.setZero(2);
 
     for(int i = 0; i < numMeas; i++){
         sigmaXcv   += betaCV[i]*diffCVVec[i];
         sigmaXctrv += betaCTRV[i]*diffCTRVVec[i];
         sigmaXrm   += betaRM[i]*diffRMVec[i];
         sigmaXca   += betaCA[i]*diffCAVec[i];
+        sigmaXctra += betaCTRA[i]*diffCTRAVec[i];
     }
 
-    MatrixXd sigmaPcv, sigmaPctrv, sigmaPrm, sigmaPca;
+    MatrixXd sigmaPcv, sigmaPctrv, sigmaPrm, sigmaPca, sigmaPctra;
     sigmaPcv.setZero(2,2);
     sigmaPctrv.setZero(2,2);
     sigmaPrm.setZero(2,2);
     sigmaPca.setZero(2,2);
+    sigmaPctra.setZero(2,2);
     for(int i = 0; i < numMeas; i++){
         sigmaPcv   += (betaCV[i]  *diffCVVec[i]  *diffCVVec[i].transpose()   - sigmaXcv*sigmaXcv.transpose());
         sigmaPctrv += (betaCTRV[i]*diffCTRVVec[i]*diffCTRVVec[i].transpose() - sigmaXctrv*sigmaXctrv.transpose());
         sigmaPrm   += (betaRM[i]  *diffRMVec[i]  *diffRMVec[i].transpose()   - sigmaXrm*sigmaXrm.transpose());
         sigmaPca   += (betaCA[i]  *diffCAVec[i]  *diffCAVec[i].transpose()   - sigmaXca*sigmaXca.transpose());
+        sigmaPctra += (betaCTRA[i]*diffCTRAVec[i]*diffCTRAVec[i].transpose() - sigmaXctra*sigmaXctra.transpose());
     }
 
     target.x_cv_   = target.x_cv_   + target.K_cv_*sigmaXcv;
     target.x_ctrv_ = target.x_ctrv_ + target.K_ctrv_*sigmaXctrv;
     target.x_rm_   = target.x_rm_   + target.K_rm_*sigmaXrm;
     target.x_ca_   = target.x_ca_   + target.K_ca_*sigmaXca;
+    target.x_ctra_ = target.x_ctra_ + target.K_ctra_*sigmaXctra;
     while (target.x_cv_(3)> M_PI) target.x_cv_(3) -= 2.*M_PI;
     while (target.x_cv_(3)<-M_PI) target.x_cv_(3) += 2.*M_PI;
     while (target.x_ctrv_(3)> M_PI) target.x_ctrv_(3) -= 2.*M_PI;
@@ -265,6 +288,8 @@ void filterPDA(UKF& target, vector<VectorXd> measVec, vector<double>& lambdaVec)
     while (target.x_rm_(3)<-M_PI) target.x_rm_(3) += 2.*M_PI;
     while (target.x_ca_(3)> M_PI) target.x_ca_(3) -= 2.*M_PI;
     while (target.x_ca_(3)<-M_PI) target.x_ca_(3) += 2.*M_PI;
+    while (target.x_ctra_(3)> M_PI) target.x_ctra_(3) -= 2.*M_PI;
+    while (target.x_ctra_(3)<-M_PI) target.x_ctra_(3) += 2.*M_PI;
 
     if(numMeas != 0){
     	target.P_cv_   = betaCVZero*target.P_cv_ +
@@ -279,12 +304,16 @@ void filterPDA(UKF& target, vector<VectorXd> measVec, vector<double>& lambdaVec)
 	    target.P_ca_   = betaCAZero*target.P_ca_ +
 	                  (1-betaCAZero)*(target.P_ca_ - target.K_ca_*target.lS_ca_*target.K_ca_.transpose()) +
 	                  target.K_ca_*sigmaPca*target.K_ca_.transpose();
+        target.P_ctra_ = betaCTRAZero*target.P_ctra_ +
+                      (1-betaCTRAZero)*(target.P_ctra_ - target.K_ctra_*target.lS_ctra_*target.K_ctra_.transpose()) +
+                      target.K_ctra_*sigmaPctra*target.K_ctra_.transpose();
     }
     else{
-    	target.P_cv_   = target.P_cv_   - target.K_cv_  *target.lS_cv_  *target.K_cv_.transpose();
+	    target.P_cv_   = target.P_cv_   - target.K_cv_  *target.lS_cv_  *target.K_cv_.transpose();
 	    target.P_ctrv_ = target.P_ctrv_ - target.K_ctrv_*target.lS_ctrv_*target.K_ctrv_.transpose();
 	    target.P_rm_   = target.P_rm_   - target.K_rm_  *target.lS_rm_  *target.K_rm_.transpose();
 	    target.P_ca_   = target.P_ca_   - target.K_ca_  *target.lS_ca_  *target.K_ca_.transpose();
+        target.P_ctra_ = target.P_ctra_ - target.K_ctra_ *target.lS_ctra_ *target.K_ctra_.transpose();
     }
 
     VectorXd maxDetZ;
@@ -292,7 +321,7 @@ void filterPDA(UKF& target, vector<VectorXd> measVec, vector<double>& lambdaVec)
     findMaxZandS(target, maxDetZ, maxDetS);
     double Vk =  M_PI *sqrt(gammaG_ * maxDetS.determinant());
 
-    double lambdaCV, lambdaCTRV, lambdaRM, lambdaCA;
+    double lambdaCV, lambdaCTRV, lambdaRM, lambdaCA, lambdaCTRA;
     if(numMeas != 0){
     	lambdaCV   = (1 - pG_*pD_)/pow(Vk, numMeas) +
 	                        pD_*pow(Vk, 1-numMeas)*eCVSum/(numMeas*sqrt(2*M_PI*target.lS_cv_.determinant()));
@@ -302,17 +331,21 @@ void filterPDA(UKF& target, vector<VectorXd> measVec, vector<double>& lambdaVec)
 	                        pD_*pow(Vk, 1-numMeas)*eRMSum/(numMeas*sqrt(2*M_PI*target.lS_rm_.determinant()));
 	    lambdaCA   = (1 - pG_*pD_)/pow(Vk, numMeas) +
 	                        pD_*pow(Vk, 1-numMeas)*eCASum/(numMeas*sqrt(2*M_PI*target.lS_ca_.determinant()));
+        lambdaCTRA = (1 - pG_*pD_)/pow(Vk, numMeas) +
+                            pD_*pow(Vk, 1-numMeas)*eCTRASum/(numMeas*sqrt(2*M_PI*target.lS_ctra_.determinant()));
     }
     else{
-    	lambdaCV   = (1 - pG_*pD_)/pow(Vk, numMeas);
+	    lambdaCV   = (1 - pG_*pD_)/pow(Vk, numMeas);
 	    lambdaCTRV = (1 - pG_*pD_)/pow(Vk, numMeas);
 	    lambdaRM   = (1 - pG_*pD_)/pow(Vk, numMeas);
 	    lambdaCA   = (1 - pG_*pD_)/pow(Vk, numMeas);
+        lambdaCTRA = (1 - pG_*pD_)/pow(Vk, numMeas);
     }
     lambdaVec.push_back(lambdaCV);
     lambdaVec.push_back(lambdaCTRV);
     lambdaVec.push_back(lambdaRM);
     lambdaVec.push_back(lambdaCA);
+    lambdaVec.push_back(lambdaCTRA);
 }
 
 void getNearestEuclidBBox(UKF target, vector<VectorXd> bboxVec, vector<double>& Bbox, double& minDist){
@@ -919,6 +952,9 @@ void immUkfJpdaf(vector<PointCloud<PointXYZ>> bBoxes, double timestamp,double ca
             targets_[i].x_ca_(0) = targetX; targets_[i].x_ca_(1) = targetY;
             targets_[i].x_ca_(2) = targetV; targets_[i].x_ca_(3) = targetYaw;
             targets_[i].x_ca_(5) = 0.0;
+            targets_[i].x_ctra_(0) = targetX; targets_[i].x_ctra_(1) = targetY;
+            targets_[i].x_ctra_(2) = targetV; targets_[i].x_ctra_(3) = targetYaw;
+            targets_[i].x_ctra_(5) = 0.0;
             targets_[i].yaw_history_ = targets_[i].x_merge_(3);
             
             // cout << "dx, dy " << dX << " " << dY<<endl; 
@@ -1007,7 +1043,8 @@ void immUkfJpdaf(vector<PointCloud<PointXYZ>> bBoxes, double timestamp,double ca
         if(targets_[i].velo_history_.size()>1)
         {
             double velChange = abs(targets_[i].velo_history_[targets_[i].velo_history_.size()-1]-targets_[i].velo_history_[targets_[i].velo_history_.size()-2]);
-            double velChangeThres = (targets_[i].modeProbCA_ > 0.3) ? 8.0 : 3.0;
+            double accelModelProb = std::max(targets_[i].modeProbCA_, targets_[i].modeProbCTRA_);
+            double velChangeThres = (accelModelProb > 0.3) ? 8.0 : 3.0;
             if(velChange > velChangeThres)
             {
                 targets_[i].x_merge_(2) = targets_[i].velo_history_[targets_[i].velo_history_.size()-2];
@@ -1098,23 +1135,33 @@ void immUkfJpdaf(vector<PointCloud<PointXYZ>> bBoxes, double timestamp,double ca
 
         vector<double> VandYaw;
         // VandYaw fields:
-        // [0] speed v, [1] yaw, [2] modeProbCA(legacy), [3] accel(from CA state),
-        // [4] dominant mode index (CV/CTRV/RM/CA), [5] yaw_rate,
-        // [6] modeProbCV, [7] modeProbCTRV, [8] modeProbRM, [9] modeProbCA
+        // [0] speed v, [1] yaw, [2] modeProbCA(legacy), [3] accel(merged accel model),
+        // [4] dominant mode index (CV/CTRV/RM/CA/CTRA), [5] yaw_rate,
+        // [6] modeProbCV, [7] modeProbCTRV, [8] modeProbRM, [9] modeProbCA, [10] modeProbCTRA
         VandYaw.push_back(tv);
         VandYaw.push_back(tyaw);
         VandYaw.push_back(targets_[i].modeProbCA_);
-        VandYaw.push_back(targets_[i].x_ca_(5));
-        // Dominant mode: 0=CV, 1=CTRV, 2=RM, 3=CA
+        const double accelEst = targets_[i].modeProbCA_ * targets_[i].x_ca_(5) +
+                                targets_[i].modeProbCTRA_ * targets_[i].x_ctra_(5);
+        VandYaw.push_back(accelEst);
+        // Dominant mode: 0=CV, 1=CTRV, 2=RM, 3=CA, 4=CTRA
         double pmax = targets_[i].modeProbCV_;
         int modeIdx = 0;
         if (targets_[i].modeProbCTRV_ > pmax) { pmax = targets_[i].modeProbCTRV_; modeIdx = 1; }
         if (targets_[i].modeProbRM_   > pmax) { pmax = targets_[i].modeProbRM_;   modeIdx = 2; }
         if (targets_[i].modeProbCA_   > pmax) { pmax = targets_[i].modeProbCA_;   modeIdx = 3; }
-        // 角速度辅助：|yaw_rate|超过阈值时视为旋转，强制CTRV
+        if (targets_[i].modeProbCTRA_ > pmax) { pmax = targets_[i].modeProbCTRA_; modeIdx = 4; }
+        // 角速度+加速度辅助：旋转且有明显加速度 -> CTRA；仅旋转 -> CTRV；仅加速 -> CA
         double yawRate = targets_[i].x_merge_(4);  // 合并状态的角速度
-        if (fabs(yawRate) > YAW_RATE_THRESH_ && tv > 0.3) {
-            modeIdx = 1;  // 强制CTRV
+        const double absAcc = std::fabs(accelEst);
+        if (tv > 0.3) {
+            if (fabs(yawRate) > YAW_RATE_THRESH_ && absAcc > ACCEL_THRESH_) {
+                modeIdx = 4;  // CTRA
+            } else if (fabs(yawRate) > YAW_RATE_THRESH_) {
+                modeIdx = 1;  // CTRV
+            } else if (absAcc > ACCEL_THRESH_) {
+                modeIdx = 3;  // CA
+            }
         }
         VandYaw.push_back(static_cast<double>(modeIdx));
         VandYaw.push_back(yawRate);
@@ -1122,6 +1169,7 @@ void immUkfJpdaf(vector<PointCloud<PointXYZ>> bBoxes, double timestamp,double ca
         VandYaw.push_back(targets_[i].modeProbCTRV_);
         VandYaw.push_back(targets_[i].modeProbRM_);
         VandYaw.push_back(targets_[i].modeProbCA_);
+        VandYaw.push_back(targets_[i].modeProbCTRA_);
         targetVandYaw.push_back(VandYaw);
 
         isStaticVec.push_back(false);

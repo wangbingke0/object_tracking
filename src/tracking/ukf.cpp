@@ -38,6 +38,8 @@ UKF::UKF() {
 
     // CA state vector (6D)
     x_ca_ = MatrixXd(6, 1);
+    // CTRA state vector (6D)
+    x_ctra_ = MatrixXd(6, 1);
 
     // initial covariance matrix
     P_merge_ = MatrixXd(5, 5);
@@ -53,6 +55,8 @@ UKF::UKF() {
 
     // CA covariance matrix (6x6)
     P_ca_ = MatrixXd(6, 6);
+    // CTRA covariance matrix (6x6)
+    P_ctra_ = MatrixXd(6, 6);
 
     // Process noise standard deviation longitudinal acceleration in m/s^2
 
@@ -80,6 +84,8 @@ UKF::UKF() {
 
     std_jerk_ca_  = 2;
     std_ca_yawdd_ = 2;
+    std_jerk_ctra_  = 2;
+    std_ctra_yawdd_ = 2;
 
     // std_a_cv_   = 3;
     // std_a_ctrv_ = 3;
@@ -140,6 +146,8 @@ UKF::UKF() {
 
     // CA predicted sigma points matrix (6 x 17)
     Xsig_pred_ca_ = MatrixXd(n_x_ca_, 2 * n_aug_ca_ + 1);
+    // CTRA predicted sigma points matrix (6 x 17)
+    Xsig_pred_ctra_ = MatrixXd(n_x_ca_, 2 * n_aug_ca_ + 1);
 
     //create vector for weights
     weights_ = VectorXd(2 * n_aug_ + 1);
@@ -160,61 +168,61 @@ UKF::UKF() {
     count_ = 0;
     count_empty_ = 0;
 
-    ini_u_.push_back(0.25);
-    ini_u_.push_back(0.25);
-    ini_u_.push_back(0.25);
-    ini_u_.push_back(0.25);
+    ini_u_.push_back(0.20);
+    ini_u_.push_back(0.20);
+    ini_u_.push_back(0.20);
+    ini_u_.push_back(0.20);
+    ini_u_.push_back(0.20);
 
-    // 4x4 mode transition probability matrix
-    p1_.push_back(0.85);  // CV->CV
-    p1_.push_back(0.05);  // CV->CTRV
-    p1_.push_back(0.05);  // CV->RM
-    p1_.push_back(0.05);  // CV->CA
-
-    p2_.push_back(0.15);  // CTRV->CV
-    p2_.push_back(0.45);  // CTRV->CTRV
-    p2_.push_back(0.15);  // CTRV->RM
-    p2_.push_back(0.15);  // CTRV->CA
-
-    p3_.push_back(0.05);  // RM->CV
-    p3_.push_back(0.05);  // RM->CTRV
-    p3_.push_back(0.85);  // RM->RM
-    p3_.push_back(0.05);  // RM->CA
-
-    p4_.push_back(0.05);  // CA->CV
-    p4_.push_back(0.05);  // CA->CTRV
-    p4_.push_back(0.05);  // CA->RM
-    p4_.push_back(0.85);  // CA->CA
+    // 5x5 mode transition probability matrix
+    // order: CV / CTRV / RM / CA / CTRA
+    p1_ = {0.76, 0.08, 0.05, 0.07, 0.04};  // CV ->
+    p2_ = {0.10, 0.38, 0.10, 0.12, 0.30};  // CTRV ->
+    p3_ = {0.06, 0.06, 0.74, 0.07, 0.07};  // RM ->
+    p4_ = {0.10, 0.10, 0.06, 0.44, 0.30};  // CA ->
+    p5_ = {0.06, 0.28, 0.06, 0.30, 0.30};  // CTRA ->
 
     modeMatchProbCV2CV_ = 0;
     modeMatchProbCTRV2CV_ = 0;
     modeMatchProbRM2CV_ = 0;
     modeMatchProbCA2CV_ = 0;
+    modeMatchProbCTRA2CV_ = 0;
 
     modeMatchProbCV2CTRV_ = 0;
     modeMatchProbCTRV2CTRV_ = 0;
     modeMatchProbRM2CTRV_ = 0;
     modeMatchProbCA2CTRV_ = 0;
+    modeMatchProbCTRA2CTRV_ = 0;
 
     modeMatchProbCV2RM_ = 0;
     modeMatchProbCTRV2RM_ = 0;
     modeMatchProbRM2RM_ = 0;
     modeMatchProbCA2RM_ = 0;
+    modeMatchProbCTRA2RM_ = 0;
 
     modeMatchProbCV2CA_ = 0;
     modeMatchProbCTRV2CA_ = 0;
     modeMatchProbRM2CA_ = 0;
     modeMatchProbCA2CA_ = 0;
+    modeMatchProbCTRA2CA_ = 0;
 
-    modeProbCV_   = 0.25;
-    modeProbCTRV_ = 0.25;
-    modeProbRM_   = 0.25;
-    modeProbCA_   = 0.25;
+    modeMatchProbCV2CTRA_ = 0;
+    modeMatchProbCTRV2CTRA_ = 0;
+    modeMatchProbRM2CTRA_ = 0;
+    modeMatchProbCA2CTRA_ = 0;
+    modeMatchProbCTRA2CTRA_ = 0;
+
+    modeProbCV_   = 0.20;
+    modeProbCTRV_ = 0.20;
+    modeProbRM_   = 0.20;
+    modeProbCA_   = 0.20;
+    modeProbCTRA_ = 0.20;
 
     zPredCVl_ = VectorXd(2);
     zPredCTRVl_ =  VectorXd(2);
     zPredRMl_ =  VectorXd(2);
     zPredCAl_ = VectorXd(2);
+    zPredCTRAl_ = VectorXd(2);
 
     zPredCVr_ = VectorXd(3);
     zPredCTRVr_ =  VectorXd(3);
@@ -226,6 +234,7 @@ UKF::UKF() {
     lS_ctrv_ = MatrixXd(2,2);
     lS_rm_   = MatrixXd(2,2);
     lS_ca_   = MatrixXd(2,2);
+    lS_ctra_ = MatrixXd(2,2);
 
     rS_cv_   = MatrixXd(3,3);
     rS_ctrv_   = MatrixXd(3,3);
@@ -235,6 +244,7 @@ UKF::UKF() {
     K_ctrv_ = MatrixXd(2,2);
     K_rm_   = MatrixXd(2,2);
     K_ca_   = MatrixXd(6,2);
+    K_ctra_ = MatrixXd(6,2);
 
 //    NISvals_laser_cv_.open( "../NISvals_laser_cv.txt", ios::out );
 //    NISvals_laser_ctrv_.open( "../NISvals_laser_ctrv.txt", ios::out );
@@ -340,6 +350,8 @@ void UKF::Initialize(VectorXd z, double timestamp) {
 
     zPredCAl_(0) = z(0);
     zPredCAl_(1) = z(1);
+    zPredCTRAl_(0) = z(0);
+    zPredCTRAl_(1) = z(1);
 
     x_cv_ = x_ctrv_ = x_rm_ = x_merge_;
     P_cv_ = P_ctrv_ = P_rm_ = P_merge_;
@@ -350,6 +362,12 @@ void UKF::Initialize(VectorXd z, double timestamp) {
     P_ca_.topLeftCorner(5, 5) = P_merge_;
     P_ca_(5, 5) = 4.0;  // initial acceleration variance
 
+    // Initialize CTRA state (6D)
+    x_ctra_ << x_merge_(0), x_merge_(1), x_merge_(2), x_merge_(3), x_merge_(4), 0.0;
+    P_ctra_ = MatrixXd::Zero(6, 6);
+    P_ctra_.topLeftCorner(5, 5) = P_merge_;
+    P_ctra_(5, 5) = 4.0;
+
     lS_cv_   <<  1, 0,
                  0, 1;
     lS_ctrv_ <<  1, 0,
@@ -357,6 +375,8 @@ void UKF::Initialize(VectorXd z, double timestamp) {
     lS_rm_   <<  1, 0,
                  0, 1;
     lS_ca_   <<  1, 0,
+                 0, 1;
+    lS_ctra_ <<  1, 0,
                  0, 1;
 
     // anchorTF_ << 0, 0;
@@ -382,10 +402,15 @@ double UKF::CalculateGauss(VectorXd z, int sensorInd, int modelInd){
             MatrixXd inS = lS_rm_.inverse();
             return exp(-1*(((z-zPredRMl_).transpose()  *inS*(z-zPredRMl_))(0))/2)  /sqrt(((2*M_PI)*(2*M_PI)*detS));
         }
-        else {
+        else if (modelInd == 3) {
             double  detS = fabs(lS_ca_.determinant());
             MatrixXd inS = lS_ca_.inverse();
             return exp(-1*(((z-zPredCAl_).transpose()  *inS*(z-zPredCAl_))(0))/2)  /sqrt(((2*M_PI)*(2*M_PI)*detS));
+        }
+        else {
+            double  detS = fabs(lS_ctra_.determinant());
+            MatrixXd inS = lS_ctra_.inverse();
+            return exp(-1*(((z-zPredCTRAl_).transpose()  *inS*(z-zPredCTRAl_))(0))/2)  /sqrt(((2*M_PI)*(2*M_PI)*detS));
         }
     }
     else if(sensorInd == 1){
@@ -432,15 +457,19 @@ void UKF::UpdateModeProb(vector<double> lambdaVec){
     double ctrvGauss = lambdaVec[1];
     double rmGauss   = lambdaVec[2];
     double caGauss   = lambdaVec[3];
-    double sumGauss  = cvGauss*modeProbCV_ + ctrvGauss*modeProbCTRV_ + rmGauss*modeProbRM_ + caGauss*modeProbCA_;
+    double ctraGauss = lambdaVec[4];
+    double sumGauss  = cvGauss*modeProbCV_ + ctrvGauss*modeProbCTRV_ + rmGauss*modeProbRM_ +
+                       caGauss*modeProbCA_ + ctraGauss*modeProbCTRA_;
     modeProbCV_   = (cvGauss  *modeProbCV_)  /sumGauss;
     modeProbCTRV_ = (ctrvGauss*modeProbCTRV_)/sumGauss;
     modeProbRM_   = (rmGauss  *modeProbRM_)  /sumGauss;
     modeProbCA_   = (caGauss  *modeProbCA_)  /sumGauss;
+    modeProbCTRA_ = (ctraGauss*modeProbCTRA_)/sumGauss;
     if(fabs(modeProbCV_)   < 0.0001) modeProbCV_   = 0.0001;
     if(fabs(modeProbCTRV_) < 0.0001) modeProbCTRV_ = 0.0001;
     if(fabs(modeProbRM_)   < 0.0001) modeProbRM_   = 0.0001;
     if(fabs(modeProbCA_)   < 0.0001) modeProbCA_   = 0.0001;
+    if(fabs(modeProbCTRA_) < 0.0001) modeProbCTRA_ = 0.0001;
 }
 
 void UKF::UpdateYawWithHighProb(){
@@ -450,6 +479,7 @@ void UKF::UpdateYawWithHighProb(){
     if (modeProbCTRV_ > maxProb) { maxProb = modeProbCTRV_; x_merge_yaw_ = x_ctrv_(3); }
     if (modeProbRM_   > maxProb) { maxProb = modeProbRM_;   x_merge_yaw_ = x_rm_(3);   }
     if (modeProbCA_   > maxProb) { maxProb = modeProbCA_;   x_merge_yaw_ = x_ca_(3);   }
+    if (modeProbCTRA_ > maxProb) { maxProb = modeProbCTRA_; x_merge_yaw_ = x_ctra_(3); }
 
     x_merge_(3) = x_merge_yaw_;
 }
@@ -457,48 +487,75 @@ void UKF::UpdateYawWithHighProb(){
 void UKF::MergeEstimationAndCovariance(){
     // project CA 6D -> 5D for merge
     MatrixXd x_ca_5 = x_ca_.block(0, 0, 5, 1);
+    MatrixXd x_ctra_5 = x_ctra_.block(0, 0, 5, 1);
 
-    x_merge_ = modeProbCV_*x_cv_ + modeProbCTRV_*x_ctrv_ + modeProbRM_*x_rm_ + modeProbCA_*x_ca_5;
+    x_merge_ = modeProbCV_*x_cv_ + modeProbCTRV_*x_ctrv_ + modeProbRM_*x_rm_ +
+               modeProbCA_*x_ca_5 + modeProbCTRA_*x_ctra_5;
     while (x_merge_(3)> M_PI) x_merge_(3) -= 2.*M_PI;
     while (x_merge_(3)<-M_PI) x_merge_(3) += 2.*M_PI;
 
     UpdateYawWithHighProb();
 
     MatrixXd P_ca_5 = P_ca_.topLeftCorner(5, 5);
+    MatrixXd P_ctra_5 = P_ctra_.topLeftCorner(5, 5);
 
     P_merge_ = modeProbCV_  *(P_cv_   +(x_cv_    - x_merge_)*(x_cv_    - x_merge_).transpose()) +
                modeProbCTRV_*(P_ctrv_ +(x_ctrv_  - x_merge_)*(x_ctrv_  - x_merge_).transpose())+
                modeProbRM_  *(P_rm_   +(x_rm_    - x_merge_)*(x_rm_    - x_merge_).transpose())+
-               modeProbCA_  *(P_ca_5  +(x_ca_5   - x_merge_)*(x_ca_5   - x_merge_).transpose());
+               modeProbCA_  *(P_ca_5  +(x_ca_5   - x_merge_)*(x_ca_5   - x_merge_).transpose())+
+               modeProbCTRA_*(P_ctra_5+(x_ctra_5 - x_merge_)*(x_ctra_5 - x_merge_).transpose());
 
 }
 
 void UKF::MixingProbability() {
     // c_j = sum_i(pi_ij * mu_i) for each target model j
-    double sumProb1 = modeProbCV_*p1_[0]+modeProbCTRV_*p2_[0]+modeProbRM_*p3_[0]+modeProbCA_*p4_[0];
-    double sumProb2 = modeProbCV_*p1_[1]+modeProbCTRV_*p2_[1]+modeProbRM_*p3_[1]+modeProbCA_*p4_[1];
-    double sumProb3 = modeProbCV_*p1_[2]+modeProbCTRV_*p2_[2]+modeProbRM_*p3_[2]+modeProbCA_*p4_[2];
-    double sumProb4 = modeProbCV_*p1_[3]+modeProbCTRV_*p2_[3]+modeProbRM_*p3_[3]+modeProbCA_*p4_[3];
+    const double eps = 1e-12;
+    double sumProb1 = modeProbCV_*p1_[0] + modeProbCTRV_*p2_[0] + modeProbRM_*p3_[0] +
+                      modeProbCA_*p4_[0] + modeProbCTRA_*p5_[0];
+    double sumProb2 = modeProbCV_*p1_[1] + modeProbCTRV_*p2_[1] + modeProbRM_*p3_[1] +
+                      modeProbCA_*p4_[1] + modeProbCTRA_*p5_[1];
+    double sumProb3 = modeProbCV_*p1_[2] + modeProbCTRV_*p2_[2] + modeProbRM_*p3_[2] +
+                      modeProbCA_*p4_[2] + modeProbCTRA_*p5_[2];
+    double sumProb4 = modeProbCV_*p1_[3] + modeProbCTRV_*p2_[3] + modeProbRM_*p3_[3] +
+                      modeProbCA_*p4_[3] + modeProbCTRA_*p5_[3];
+    double sumProb5 = modeProbCV_*p1_[4] + modeProbCTRV_*p2_[4] + modeProbRM_*p3_[4] +
+                      modeProbCA_*p4_[4] + modeProbCTRA_*p5_[4];
+
+    sumProb1 = std::max(sumProb1, eps);
+    sumProb2 = std::max(sumProb2, eps);
+    sumProb3 = std::max(sumProb3, eps);
+    sumProb4 = std::max(sumProb4, eps);
+    sumProb5 = std::max(sumProb5, eps);
 
     modeMatchProbCV2CV_     = modeProbCV_  *p1_[0]/sumProb1;
     modeMatchProbCTRV2CV_   = modeProbCTRV_*p2_[0]/sumProb1;
     modeMatchProbRM2CV_     = modeProbRM_  *p3_[0]/sumProb1;
     modeMatchProbCA2CV_     = modeProbCA_  *p4_[0]/sumProb1;
+    modeMatchProbCTRA2CV_   = modeProbCTRA_*p5_[0]/sumProb1;
 
     modeMatchProbCV2CTRV_   = modeProbCV_  *p1_[1]/sumProb2;
     modeMatchProbCTRV2CTRV_ = modeProbCTRV_*p2_[1]/sumProb2;
     modeMatchProbRM2CTRV_   = modeProbRM_  *p3_[1]/sumProb2;
     modeMatchProbCA2CTRV_   = modeProbCA_  *p4_[1]/sumProb2;
+    modeMatchProbCTRA2CTRV_ = modeProbCTRA_*p5_[1]/sumProb2;
 
     modeMatchProbCV2RM_     = modeProbCV_  *p1_[2]/sumProb3;
     modeMatchProbCTRV2RM_   = modeProbCTRV_*p2_[2]/sumProb3;
     modeMatchProbRM2RM_     = modeProbRM_  *p3_[2]/sumProb3;
     modeMatchProbCA2RM_     = modeProbCA_  *p4_[2]/sumProb3;
+    modeMatchProbCTRA2RM_   = modeProbCTRA_*p5_[2]/sumProb3;
 
     modeMatchProbCV2CA_     = modeProbCV_  *p1_[3]/sumProb4;
     modeMatchProbCTRV2CA_   = modeProbCTRV_*p2_[3]/sumProb4;
     modeMatchProbRM2CA_     = modeProbRM_  *p3_[3]/sumProb4;
     modeMatchProbCA2CA_     = modeProbCA_  *p4_[3]/sumProb4;
+    modeMatchProbCTRA2CA_   = modeProbCTRA_*p5_[3]/sumProb4;
+
+    modeMatchProbCV2CTRA_   = modeProbCV_  *p1_[4]/sumProb5;
+    modeMatchProbCTRV2CTRA_ = modeProbCTRV_*p2_[4]/sumProb5;
+    modeMatchProbRM2CTRA_   = modeProbRM_  *p3_[4]/sumProb5;
+    modeMatchProbCA2CTRA_   = modeProbCA_  *p4_[4]/sumProb5;
+    modeMatchProbCTRA2CTRA_ = modeProbCTRA_*p5_[4]/sumProb5;
 }
 
 
@@ -508,23 +565,29 @@ void UKF::Interaction() {
     MatrixXd x_pre_ctrv = x_ctrv_;
     MatrixXd x_pre_rm   = x_rm_;
     MatrixXd x_pre_ca   = x_ca_;
+    MatrixXd x_pre_ctra = x_ctra_;
     MatrixXd P_pre_cv   = P_cv_;
     MatrixXd P_pre_ctrv = P_ctrv_;
     MatrixXd P_pre_rm   = P_rm_;
     MatrixXd P_pre_ca   = P_ca_;
+    MatrixXd P_pre_ctra = P_ctra_;
 
-    // project CA 6D -> 5D for mixing into 5D models
+    // project 6D models -> 5D for mixing into 5D models
     MatrixXd x_pre_ca5 = x_pre_ca.block(0, 0, 5, 1);
+    MatrixXd x_pre_ctra5 = x_pre_ctra.block(0, 0, 5, 1);
 
     // mix states for CV/CTRV/RM (5D)
     x_cv_   = modeMatchProbCV2CV_  *x_pre_cv   + modeMatchProbCTRV2CV_  *x_pre_ctrv +
-              modeMatchProbRM2CV_  *x_pre_rm   + modeMatchProbCA2CV_    *x_pre_ca5;
+              modeMatchProbRM2CV_  *x_pre_rm   + modeMatchProbCA2CV_    *x_pre_ca5 +
+              modeMatchProbCTRA2CV_*x_pre_ctra5;
     x_ctrv_ = modeMatchProbCV2CTRV_*x_pre_cv   + modeMatchProbCTRV2CTRV_*x_pre_ctrv +
-              modeMatchProbRM2CTRV_*x_pre_rm   + modeMatchProbCA2CTRV_  *x_pre_ca5;
+              modeMatchProbRM2CTRV_*x_pre_rm   + modeMatchProbCA2CTRV_  *x_pre_ca5 +
+              modeMatchProbCTRA2CTRV_*x_pre_ctra5;
     x_rm_   = modeMatchProbCV2RM_  *x_pre_cv   + modeMatchProbCTRV2RM_  *x_pre_ctrv +
-              modeMatchProbRM2RM_  *x_pre_rm   + modeMatchProbCA2RM_    *x_pre_ca5;
+              modeMatchProbRM2RM_  *x_pre_rm   + modeMatchProbCA2RM_    *x_pre_ca5 +
+              modeMatchProbCTRA2RM_*x_pre_ctra5;
 
-    // mix states for CA (6D): project 5D models -> 6D by appending a=0
+    // mix states for CA/CTRA (6D): project 5D models -> 6D by appending a=0
     MatrixXd x_pre_cv6   = MatrixXd::Zero(6, 1);
     MatrixXd x_pre_ctrv6 = MatrixXd::Zero(6, 1);
     MatrixXd x_pre_rm6   = MatrixXd::Zero(6, 1);
@@ -533,13 +596,18 @@ void UKF::Interaction() {
     x_pre_rm6.block(0,0,5,1)   = x_pre_rm;
 
     x_ca_ = modeMatchProbCV2CA_  *x_pre_cv6   + modeMatchProbCTRV2CA_*x_pre_ctrv6 +
-            modeMatchProbRM2CA_  *x_pre_rm6   + modeMatchProbCA2CA_  *x_pre_ca;
+            modeMatchProbRM2CA_  *x_pre_rm6   + modeMatchProbCA2CA_  *x_pre_ca +
+            modeMatchProbCTRA2CA_*x_pre_ctra;
+    x_ctra_ = modeMatchProbCV2CTRA_  *x_pre_cv6   + modeMatchProbCTRV2CTRA_*x_pre_ctrv6 +
+              modeMatchProbRM2CTRA_  *x_pre_rm6   + modeMatchProbCA2CTRA_  *x_pre_ca +
+              modeMatchProbCTRA2CTRA_*x_pre_ctra;
 
     // preserve yaw per model (not interacting yaw)
     x_cv_(3)   = x_pre_cv(3);
     x_ctrv_(3) = x_pre_ctrv(3);
     x_rm_(3)   = x_pre_rm(3);
     x_ca_(3)   = x_pre_ca(3);
+    x_ctra_(3) = x_pre_ctra(3);
 
     // normalizing angle
     while (x_cv_(3)  > M_PI) x_cv_(3)   -= 2.*M_PI;
@@ -550,30 +618,39 @@ void UKF::Interaction() {
     while (x_rm_(3)  <-M_PI) x_rm_(3)   += 2.*M_PI;
     while (x_ca_(3)  > M_PI) x_ca_(3)   -= 2.*M_PI;
     while (x_ca_(3)  <-M_PI) x_ca_(3)   += 2.*M_PI;
+    while (x_ctra_(3)> M_PI) x_ctra_(3) -= 2.*M_PI;
+    while (x_ctra_(3)<-M_PI) x_ctra_(3) += 2.*M_PI;
 
     // covariance mixing for CV (5x5)
     MatrixXd P_pre_ca5 = P_pre_ca.topLeftCorner(5, 5);
+    MatrixXd P_pre_ctra5 = P_pre_ctra.topLeftCorner(5, 5);
     MatrixXd d_ca_cv   = x_pre_ca5 - x_cv_;
+    MatrixXd d_ctra_cv = x_pre_ctra5 - x_cv_;
     P_cv_   = modeMatchProbCV2CV_    *(P_pre_cv  +(x_pre_cv -  x_cv_)*(x_pre_cv -  x_cv_).transpose()) +
               modeMatchProbCTRV2CV_  *(P_pre_ctrv+(x_pre_ctrv -x_cv_)*(x_pre_ctrv -x_cv_).transpose())+
               modeMatchProbRM2CV_    *(P_pre_rm + (x_pre_rm -  x_cv_)*(x_pre_rm -  x_cv_).transpose())+
-              modeMatchProbCA2CV_    *(P_pre_ca5 + d_ca_cv * d_ca_cv.transpose());
+              modeMatchProbCA2CV_    *(P_pre_ca5 + d_ca_cv * d_ca_cv.transpose())+
+              modeMatchProbCTRA2CV_  *(P_pre_ctra5 + d_ctra_cv * d_ctra_cv.transpose());
 
     // covariance mixing for CTRV (5x5)
     MatrixXd d_ca_ctrv = x_pre_ca5 - x_ctrv_;
+    MatrixXd d_ctra_ctrv = x_pre_ctra5 - x_ctrv_;
     P_ctrv_ = modeMatchProbCV2CTRV_  *(P_pre_cv+  (x_pre_cv -  x_ctrv_)* (x_pre_cv-   x_ctrv_).transpose()) +
               modeMatchProbCTRV2CTRV_*(P_pre_ctrv+(x_pre_ctrv -x_ctrv_)* (x_pre_ctrv -x_ctrv_).transpose())+
               modeMatchProbRM2CTRV_  *(P_pre_rm + (x_pre_rm -  x_ctrv_)* (x_pre_rm -  x_ctrv_).transpose())+
-              modeMatchProbCA2CTRV_  *(P_pre_ca5 + d_ca_ctrv * d_ca_ctrv.transpose());
+              modeMatchProbCA2CTRV_  *(P_pre_ca5 + d_ca_ctrv * d_ca_ctrv.transpose())+
+              modeMatchProbCTRA2CTRV_*(P_pre_ctra5 + d_ctra_ctrv * d_ctra_ctrv.transpose());
 
     // covariance mixing for RM (5x5)
     MatrixXd d_ca_rm = x_pre_ca5 - x_rm_;
+    MatrixXd d_ctra_rm = x_pre_ctra5 - x_rm_;
     P_rm_   = modeMatchProbCV2RM_    *(P_pre_cv+  (x_pre_cv -  x_rm_)*(x_pre_cv -  x_rm_).transpose()) +
               modeMatchProbCTRV2RM_  *(P_pre_ctrv+(x_pre_ctrv -x_rm_)*(x_pre_ctrv -x_rm_).transpose())+
               modeMatchProbRM2RM_    *(P_pre_rm + (x_pre_rm -  x_rm_)*(x_pre_rm -  x_rm_).transpose())+
-              modeMatchProbCA2RM_    *(P_pre_ca5 + d_ca_rm * d_ca_rm.transpose());
+              modeMatchProbCA2RM_    *(P_pre_ca5 + d_ca_rm * d_ca_rm.transpose())+
+              modeMatchProbCTRA2RM_  *(P_pre_ctra5 + d_ctra_rm * d_ctra_rm.transpose());
 
-    // covariance mixing for CA (6x6): project 5D covariances -> 6D
+    // covariance mixing for CA/CTRA (6x6): project 5D covariances -> 6D
     MatrixXd P_pre_cv6   = MatrixXd::Zero(6, 6);
     MatrixXd P_pre_ctrv6 = MatrixXd::Zero(6, 6);
     MatrixXd P_pre_rm6   = MatrixXd::Zero(6, 6);
@@ -581,15 +658,29 @@ void UKF::Interaction() {
     P_pre_ctrv6.topLeftCorner(5,5) = P_pre_ctrv; P_pre_ctrv6(5,5) = 4.0;
     P_pre_rm6.topLeftCorner(5,5)   = P_pre_rm;   P_pre_rm6(5,5)   = 4.0;
 
-    MatrixXd d_cv6   = x_pre_cv6   - x_ca_;
-    MatrixXd d_ctrv6 = x_pre_ctrv6 - x_ca_;
-    MatrixXd d_rm6   = x_pre_rm6   - x_ca_;
-    MatrixXd d_ca6   = x_pre_ca     - x_ca_;
+    MatrixXd d_cv6_ca   = x_pre_cv6   - x_ca_;
+    MatrixXd d_ctrv6_ca = x_pre_ctrv6 - x_ca_;
+    MatrixXd d_rm6_ca   = x_pre_rm6   - x_ca_;
+    MatrixXd d_ca6_ca   = x_pre_ca    - x_ca_;
+    MatrixXd d_ctra6_ca = x_pre_ctra  - x_ca_;
 
-    P_ca_ = modeMatchProbCV2CA_  *(P_pre_cv6   + d_cv6  *d_cv6.transpose()) +
-            modeMatchProbCTRV2CA_*(P_pre_ctrv6 + d_ctrv6*d_ctrv6.transpose())+
-            modeMatchProbRM2CA_  *(P_pre_rm6   + d_rm6  *d_rm6.transpose())+
-            modeMatchProbCA2CA_  *(P_pre_ca    + d_ca6  *d_ca6.transpose());
+    P_ca_ = modeMatchProbCV2CA_   *(P_pre_cv6   + d_cv6_ca  *d_cv6_ca.transpose()) +
+            modeMatchProbCTRV2CA_ *(P_pre_ctrv6 + d_ctrv6_ca*d_ctrv6_ca.transpose())+
+            modeMatchProbRM2CA_   *(P_pre_rm6   + d_rm6_ca  *d_rm6_ca.transpose())+
+            modeMatchProbCA2CA_   *(P_pre_ca    + d_ca6_ca  *d_ca6_ca.transpose())+
+            modeMatchProbCTRA2CA_ *(P_pre_ctra  + d_ctra6_ca*d_ctra6_ca.transpose());
+
+    MatrixXd d_cv6_ctra   = x_pre_cv6   - x_ctra_;
+    MatrixXd d_ctrv6_ctra = x_pre_ctrv6 - x_ctra_;
+    MatrixXd d_rm6_ctra   = x_pre_rm6   - x_ctra_;
+    MatrixXd d_ca6_ctra   = x_pre_ca    - x_ctra_;
+    MatrixXd d_ctra6_ctra = x_pre_ctra  - x_ctra_;
+
+    P_ctra_ = modeMatchProbCV2CTRA_   *(P_pre_cv6   + d_cv6_ctra  *d_cv6_ctra.transpose()) +
+              modeMatchProbCTRV2CTRA_ *(P_pre_ctrv6 + d_ctrv6_ctra*d_ctrv6_ctra.transpose())+
+              modeMatchProbRM2CTRA_   *(P_pre_rm6   + d_rm6_ctra  *d_rm6_ctra.transpose())+
+              modeMatchProbCA2CTRA_   *(P_pre_ca    + d_ca6_ctra  *d_ca6_ctra.transpose())+
+              modeMatchProbCTRA2CTRA_ *(P_pre_ctra  + d_ctra6_ctra*d_ctra6_ctra.transpose());
 
 }
 
@@ -611,6 +702,7 @@ void UKF::ProcessIMMUKF(double dt) {
     Prediction(dt, 1);
     Prediction(dt, 2);
     PredictionCA(dt);
+    PredictionCTRA(dt);
 
     /*****************************************************************************
     *  Update
@@ -619,6 +711,7 @@ void UKF::ProcessIMMUKF(double dt) {
     UpdateLidar(1);
     UpdateLidar(2);
     UpdateLidarCA();
+    UpdateLidarCTRA();
 
 }
 
@@ -720,8 +813,34 @@ void UKF::randomMotion(double p_x, double p_y, double v, double yaw, double yawd
 
 void UKF::Ca(double p_x, double p_y, double v, double yaw, double yawd, double a,
              double nu_j, double nu_yawdd, double delta_t, vector<double>&state) {
+    // CA: straight acceleration (yaw-rate damps toward zero).
     double px_p   = p_x + v*cos(yaw)*delta_t + 0.5*a*cos(yaw)*delta_t*delta_t;
     double py_p   = p_y + v*sin(yaw)*delta_t + 0.5*a*sin(yaw)*delta_t*delta_t;
+    double v_p    = v + a*delta_t;
+    double yaw_p  = yaw + 0.5*nu_yawdd*delta_t*delta_t;
+    double yawd_p = 0.6*yawd + nu_yawdd*delta_t;
+    double a_p    = a + nu_j*delta_t;
+
+    state[0] = px_p;
+    state[1] = py_p;
+    state[2] = v_p;
+    state[3] = yaw_p;
+    state[4] = yawd_p;
+    state[5] = a_p;
+}
+
+void UKF::Ctra(double p_x, double p_y, double v, double yaw, double yawd, double a,
+               double nu_j, double nu_yawdd, double delta_t, vector<double>&state) {
+    double px_p = p_x;
+    double py_p = p_y;
+    if (fabs(yawd) > 1e-3) {
+        const double v2 = v + a * delta_t;
+        px_p = p_x + (v2 / yawd) * (sin(yaw + yawd * delta_t) - sin(yaw));
+        py_p = p_y + (v2 / yawd) * (cos(yaw) - cos(yaw + yawd * delta_t));
+    } else {
+        px_p = p_x + v*cos(yaw)*delta_t + 0.5*a*cos(yaw)*delta_t*delta_t;
+        py_p = p_y + v*sin(yaw)*delta_t + 0.5*a*sin(yaw)*delta_t*delta_t;
+    }
     double v_p    = v + a*delta_t;
     double yaw_p  = yaw + yawd*delta_t + 0.5*nu_yawdd*delta_t*delta_t;
     double yawd_p = yawd + nu_yawdd*delta_t;
@@ -799,6 +918,70 @@ void UKF::PredictionCA(double delta_t) {
     P_ca_        = P_;
 }
 
+void UKF::PredictionCTRA(double delta_t) {
+    VectorXd x_ = x_ctra_.col(0);
+    MatrixXd P_ = P_ctra_;
+
+    // augmented state (8D)
+    VectorXd x_aug = VectorXd(n_aug_ca_);
+    x_aug.head(n_x_ca_) = x_;
+    x_aug(6) = 0;  // nu_j
+    x_aug(7) = 0;  // nu_yawdd
+
+    MatrixXd P_aug = MatrixXd::Zero(n_aug_ca_, n_aug_ca_);
+    P_aug.topLeftCorner(n_x_ca_, n_x_ca_) = P_;
+    P_aug(6, 6) = std_jerk_ctra_ * std_jerk_ctra_;
+    P_aug(7, 7) = std_ctra_yawdd_ * std_ctra_yawdd_;
+
+    MatrixXd L = P_aug.llt().matrixL();
+
+    // generate sigma points
+    MatrixXd Xsig_aug = MatrixXd(n_aug_ca_, 2 * n_aug_ca_ + 1);
+    Xsig_aug.col(0) = x_aug;
+    for (int i = 0; i < n_aug_ca_; i++) {
+        Xsig_aug.col(i + 1)              = x_aug + sqrt(lambda_aug_ca_ + n_aug_ca_) * L.col(i);
+        Xsig_aug.col(i + 1 + n_aug_ca_)  = x_aug - sqrt(lambda_aug_ca_ + n_aug_ca_) * L.col(i);
+    }
+
+    // predict sigma points through CTRA model
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++) {
+        double p_x      = Xsig_aug(0, i);
+        double p_y      = Xsig_aug(1, i);
+        double v        = Xsig_aug(2, i);
+        double yaw      = Xsig_aug(3, i);
+        double yawd     = Xsig_aug(4, i);
+        double a        = Xsig_aug(5, i);
+        double nu_j     = Xsig_aug(6, i);
+        double nu_yawdd = Xsig_aug(7, i);
+
+        vector<double> state(6);
+        Ctra(p_x, p_y, v, yaw, yawd, a, nu_j, nu_yawdd, delta_t, state);
+
+        for (int j = 0; j < n_x_ca_; j++)
+            Xsig_pred_ctra_(j, i) = state[j];
+    }
+
+    // predicted state mean
+    x_.fill(0.0);
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++)
+        x_ = x_ + weights_ca_(i) * Xsig_pred_ctra_.col(i);
+
+    while (x_(3) >  M_PI) x_(3) -= 2.*M_PI;
+    while (x_(3) < -M_PI) x_(3) += 2.*M_PI;
+
+    // predicted covariance
+    P_.fill(0.0);
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++) {
+        VectorXd x_diff = Xsig_pred_ctra_.col(i) - x_;
+        while (x_diff(3) >  M_PI) x_diff(3) -= 2.*M_PI;
+        while (x_diff(3) < -M_PI) x_diff(3) += 2.*M_PI;
+        P_ = P_ + weights_ca_(i) * x_diff * x_diff.transpose();
+    }
+
+    x_ctra_.col(0) = x_;
+    P_ctra_        = P_;
+}
+
 void UKF::UpdateLidarCA() {
     VectorXd x = x_ca_.col(0);
     MatrixXd P = P_ca_;
@@ -840,6 +1023,49 @@ void UKF::UpdateLidarCA() {
     zPredCAl_     = z_pred;
     lS_ca_        = S;
     K_ca_         = K;
+}
+
+void UKF::UpdateLidarCTRA() {
+    VectorXd x = x_ctra_.col(0);
+    MatrixXd P = P_ctra_;
+
+    int n_z = 2;
+    MatrixXd Zsig = MatrixXd(n_z, 2 * n_aug_ca_ + 1);
+
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++) {
+        Zsig(0, i) = Xsig_pred_ctra_(0, i);
+        Zsig(1, i) = Xsig_pred_ctra_(1, i);
+    }
+
+    VectorXd z_pred = VectorXd::Zero(n_z);
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++)
+        z_pred += weights_ca_(i) * Zsig.col(i);
+
+    MatrixXd S = MatrixXd::Zero(n_z, n_z);
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++) {
+        VectorXd z_diff = Zsig.col(i) - z_pred;
+        S += weights_ca_(i) * z_diff * z_diff.transpose();
+    }
+
+    MatrixXd R = MatrixXd(n_z, n_z);
+    R << std_laspx_*std_laspx_, 0,
+         0, std_laspy_*std_laspy_;
+    S = S + R;
+
+    MatrixXd Tc = MatrixXd::Zero(n_x_ca_, n_z);
+    for (int i = 0; i < 2 * n_aug_ca_ + 1; i++) {
+        VectorXd z_diff = Zsig.col(i) - z_pred;
+        VectorXd x_diff = Xsig_pred_ctra_.col(i) - x;
+        Tc += weights_ca_(i) * x_diff * z_diff.transpose();
+    }
+
+    MatrixXd K = Tc * S.inverse();
+
+    x_ctra_.col(0)  = x;
+    P_ctra_         = P;
+    zPredCTRAl_     = z_pred;
+    lS_ctra_        = S;
+    K_ctra_         = K;
 }
 
 /**
@@ -1145,12 +1371,19 @@ void UKF::PDAupdate(vector<VectorXd> z, int modelInd){
         P_     = P_rm_;
         K      = K_rm_;
     }
-    else{
+    else if(modelInd == 3){
         z_pred = zPredCAl_;
         S      = lS_ca_;
         x_     = x_ca_;
         P_     = P_ca_;
         K      = K_ca_;
+    }
+    else{
+        z_pred = zPredCTRAl_;
+        S      = lS_ctra_;
+        x_     = x_ctra_;
+        P_     = P_ctra_;
+        K      = K_ctra_;
     }
 
     int numMeas = z.size();
@@ -1186,8 +1419,12 @@ void UKF::PDAupdate(vector<VectorXd> z, int modelInd){
         x_rm_.col(0)    = x_;
         P_rm_           = P_;
     }
-    else{
+    else if(modelInd == 3){
         x_ca_.col(0)    = x_;
         P_ca_           = P_;
+    }
+    else{
+        x_ctra_.col(0)  = x_;
+        P_ctra_         = P_;
     }
 }

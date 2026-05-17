@@ -33,7 +33,7 @@ struct DetCategoryPoint {
 
 struct TrackKinematicState {
     int track_id = -1;
-    int mode_idx = -1;      // 0=CV, 1=CTRV, 2=RM, 3=CA
+    int mode_idx = -1;      // 0=CV, 1=CTRV, 2=RM, 3=CA, 4=CTRA
     int track_manage = 0;
     bool is_static = false;
     bool valid = false;
